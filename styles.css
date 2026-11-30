@@ -97,6 +97,12 @@ button,input,select,textarea{font:inherit}.topbar{position:fixed;inset:0 0 auto;
 .title-suggestion small{display:block;margin-top:3px;color:var(--muted);font-size:11px}
 .title-suggestion-owned{flex:none;padding:3px 6px;border-radius:999px;background:#153023;color:var(--good);font-size:10px;font-weight:800}
 .title-catalog-help{margin:6px 1px 0;color:var(--muted);font-size:11px;line-height:1.35}
+.catalog-panel{margin:8px 0 14px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.catalog-panel summary{padding:12px 0;cursor:pointer;font-size:13px}
+.catalog-panel p{margin:0 0 10px;color:var(--muted);font-size:12px;line-height:1.45}
+.catalog-panel p:empty{display:none}
+.catalog-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.catalog-actions button{min-height:44px;text-align:left}
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 [hidden]{display:none!important}
 

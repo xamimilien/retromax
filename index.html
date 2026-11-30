@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/retromax-180.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/retromax-192.png" />
-  <link rel="stylesheet" href="styles.css?v=0.0.42" />
+  <link rel="stylesheet" href="styles.css?v=0.0.43" />
 </head>
 <body>
   <header class="topbar">
@@ -41,6 +41,15 @@
       <button class="ghost-btn compact" id="statsOpenBtn" type="button" aria-label="Afficher et configurer les statistiques"><span aria-hidden="true">◔</span> Détails</button>
     </div>
     <section class="stats" id="stats" aria-label="Résumé des statistiques"></section>
+    <details id="catalogPanel" class="catalog-panel">
+      <summary>Catalogue de jeux</summary>
+      <p id="catalogInfo">Chargement du catalogue…</p>
+      <div class="catalog-actions">
+        <button type="button" id="catalogUpdate" class="ghost-btn compact">Mettre à jour le catalogue de jeux</button>
+        <button type="button" id="catalogStop" class="ghost-btn compact" hidden>Interrompre</button>
+      </div>
+      <p id="catalogProgress" role="status"></p>
+    </details>
 
     <section id="emptyWelcome" class="welcome hidden">
       <p class="eyebrow">PREMIER DÉMARRAGE</p>
@@ -153,13 +162,20 @@
           <input id="title" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="titleSuggestions" aria-describedby="titleCatalogHelp titleSuggestionStatus" />
           <ul id="titleSuggestions" class="title-suggestions" role="listbox" hidden></ul>
         </div>
-        <p id="titleCatalogHelp" class="title-catalog-help">Tape au moins 2 lettres pour chercher dans la banque locale, toutes plateformes confondues. La saisie libre reste possible.</p>
+        <p id="titleCatalogHelp" class="title-catalog-help">Deux lettres suffisent pour afficher les suggestions. La saisie libre reste possible.</p>
         <p id="titleSuggestionStatus" class="sr-only" aria-live="polite"></p>
       </div>
       <div class="two-cols">
         <label>Constructeur<select id="manufacturer" required></select></label>
         <label>Console<select id="console" required></select></label>
       </div>
+      <label>Portée des suggestions
+        <select id="titleScope">
+          <option value="all">Toutes les plateformes</option>
+          <option value="manufacturer">Constructeur sélectionné</option>
+          <option value="console">Console sélectionnée</option>
+        </select>
+      </label>
       <div class="two-cols">
         <label>Statut<select id="status"><option>Acquis</option><option>Commandé</option><option>Recherché</option></select></label>
         <label>Quantité<input id="quantity" type="number" min="1" value="1" /></label>
@@ -404,12 +420,13 @@
     </section>
   </dialog>
 
-  <script src="tutorial-utils.js?v=0.0.42"></script>
-  <script src="barcode-utils.js?v=0.0.42"></script>
-  <script src="status-utils.js?v=0.0.42"></script>
-  <script src="stats-utils.js?v=0.0.42"></script>
-  <script src="workshop-utils.js?v=0.0.42"></script>
-  <script src="assets/vendor/zxing-library-0.23.0.min.js?v=0.0.42"></script>
-  <script src="app.js?v=0.0.42"></script>
+  <script src="tutorial-utils.js?v=0.0.43"></script>
+  <script src="barcode-utils.js?v=0.0.43"></script>
+  <script src="status-utils.js?v=0.0.43"></script>
+  <script src="stats-utils.js?v=0.0.43"></script>
+  <script src="workshop-utils.js?v=0.0.43"></script>
+  <script src="assets/vendor/zxing-library-0.23.0.min.js?v=0.0.43"></script>
+  <script src="catalog-refresh.js?v=0.0.43"></script>
+  <script src="app.js?v=0.0.43"></script>
 </body>
 </html>
