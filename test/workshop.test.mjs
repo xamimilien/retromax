@@ -214,7 +214,7 @@ test('le volet est responsive, accessible hors ligne et n’encombre pas les act
   assert.match(styleSource,/@media\(max-width:720px\)[\s\S]*?\.workshop-columns\{grid-template-columns:1fr\}/);
   assert.match(workerSource,/workshop-utils\.js\?v=\$\{VERSION\}/);
   assert.match(styleSource,/\.workshop-card-costs\{display:grid;grid-template-columns:repeat\(3/);
-  const utilityIndex=htmlSource.indexOf('workshop-utils.js?v=0.0.42');
-  const appIndex=htmlSource.indexOf('app.js?v=0.0.42');
+  const utilityIndex=htmlSource.indexOf('workshop-utils.js?v=0.0.43');
+  const appIndex=htmlSource.indexOf('app.js?v=0.0.43');
   assert.ok(utilityIndex>=0&&utilityIndex<appIndex);
 });

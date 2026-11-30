@@ -8,6 +8,12 @@ Le dépôt ne contient aucune donnée de collection. Les jeux et les fiches de l
 
 Utiliser le bouton **Importer** pour charger une sauvegarde JSON privée, puis **Sauvegarde** pour exporter régulièrement une copie vers Fichiers/iCloud Drive.
 
+## Catalogue de jeux
+
+Ouvrir **Catalogue de jeux** dans l’onglet Collection pour consulter la date de la dernière actualisation complète, le nombre de références et le nombre de plateformes. La mise à jour ajoute les titres publics de Wikidata sur les 29 plateformes. Elle enregistre chaque plateforme traitée dans IndexedDB et reprend au dernier point enregistré après une interruption. Le catalogue de référence fourni avec l’application reste disponible hors ligne. Les ajouts déjà enregistrés restent utilisables hors ligne sur le même appareil.
+
+Dans la fiche jeu, **Portée des suggestions** propose toutes les plateformes, le constructeur sélectionné ou la console sélectionnée. RétroMax mémorise le choix et laisse le titre libre. Le catalogue public est indépendant des sauvegardes JSON de la collection et de l’atelier.
+
 ## Atelier de restauration
 
 L’onglet **Atelier** est séparé de la collection de jeux. Il permet d’inventorier les consoles par marque, modèle, **région** (EUR, JAP ou USA), **version matérielle** (Fat, Slim, Super Slim, Pro, OLED, révision…), statut d’acquisition (**Acquis**, **Commandé** ou **Recherché**), contenu (**Loose**, **Boîte**, **Complet** ou **Incomplet**), quantité et état (**OK**, **Semi-HS** ou **HS**), puis de noter la panne et l’intervention prévue. Les appellations régionales connues sont harmonisées automatiquement, par exemple Super Nintendo / Super Famicom, Mega Drive / Genesis et NES / Famicom. Chaque console peut aussi conserver son **prix d’achat** et un historique structuré des réparations (date, intervention et coût), avec les montants achat, réparations et total visibles directement dans la liste. Pour une fiche **Incomplet**, une checklist adaptée au modèle suit les éléments présents ou manquants : manette, alimentation externe ou câble secteur, câble vidéo, capteur/caméra, GamePad Wii U, dock Switch, Jumper/Expansion Pak N64 et VMU/carte mémoire.
@@ -26,7 +32,7 @@ Les fichiers et leurs attributions sont documentés dans `assets/platforms/READM
 
 ## Versions
 
-La version courante est **0.0.42**. Chaque nouvelle livraison terminée et testée incrémente le dernier nombre (`0.0.43`, `0.0.44`, etc.), met à jour le cache PWA, puis est fusionnée dans `main` et marquée par un tag Git correspondant (`v0.0.XX`).
+La version courante est **0.0.43**. Chaque nouvelle livraison terminée et testée incrémente le dernier nombre (`0.0.44`, `0.0.45`, etc.), met à jour le cache PWA, puis est fusionnée dans `main` et marquée par un tag Git correspondant (`v0.0.XX`).
 
 ## Guide de démarrage
 

@@ -1,10 +1,11 @@
 const KEY='retromax-games-v2-private';
-const APP_VERSION='0.0.42';
+const APP_VERSION='0.0.43';
 const BARCODE=globalThis.RetroMaxBarcode;
 const TUTORIAL=globalThis.RetroMaxTutorial;
 const STATUS=globalThis.RetroMaxStatus;
 const STATS=globalThis.RetroMaxStats;
 const WORKSHOP=globalThis.RetroMaxWorkshop;
+const CATALOG=globalThis.RetroMaxCatalog;
 const DEFAULT_ACCENT='#f7cf46';
 const CONSOLE_CATALOG={
   Sony:['PlayStation 1','PlayStation 2','PlayStation 3','PlayStation 4','PlayStation 5','PSP','PS Vita'],
@@ -89,6 +90,9 @@ let selectionMode=false;
 const selectedGameIds=new Set();
 const titleAutocomplete={formRun:0,queryRun:0,timer:null,items:[],activeIndex:-1};
 let titleCatalogPromise=null;
+let baseCatalogPromise;
+let catalogStorePromise;
+let catalogRefreshController;
 let barcodeOverridesPromise=null;
 let tutorialStep=0;
 let tutorialReturnFocus=null;
@@ -189,16 +193,89 @@ function setConsoleOptions(manufacturer,current=''){const existing=games.filter(
 function normalizeTitleLookup(value=''){return String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 function closeTitleSuggestions(message=''){els.titleSuggestions.hidden=true;els.titleSuggestions.replaceChildren();els.title.setAttribute('aria-expanded','false');els.title.removeAttribute('aria-activedescendant');els.titleSuggestionStatus.textContent=message;titleAutocomplete.items=[];titleAutocomplete.activeIndex=-1}
 function invalidateTitleSuggestions(message=''){titleAutocomplete.queryRun+=1;clearTimeout(titleAutocomplete.timer);titleAutocomplete.timer=null;closeTitleSuggestions(message)}
-function startTitleAutocompleteForm(){titleAutocomplete.formRun+=1;invalidateTitleSuggestions('');els.titleCatalogHelp.textContent=titleCatalogPromise?'Suggestions locales disponibles sur toutes les plateformes. La saisie libre reste possible.':'Tape au moins 2 lettres pour chercher dans la banque locale, toutes plateformes confondues. La saisie libre reste possible.'}
+function startTitleAutocompleteForm(){titleAutocomplete.formRun+=1;invalidateTitleSuggestions('');els.titleCatalogHelp.textContent='Deux lettres suffisent pour afficher les suggestions. La saisie libre reste possible.';}
 function stopTitleAutocompleteForm(){titleAutocomplete.formRun+=1;invalidateTitleSuggestions('')}
 function flattenTitleCatalog(data){if(data?.schema!==1||!Array.isArray(data.platforms))throw new Error('catalog-format');const entries=[];for(const platform of data.platforms){if(!Array.isArray(platform)||platform.length!==4)continue;const[manufacturer,consoleName,qid,titles]=platform;if(!CONSOLE_CATALOG[manufacturer]?.includes(consoleName)||!Array.isArray(titles))continue;titles.forEach((entry,index)=>{const title=Array.isArray(entry)?entry[0]:entry,alias=Array.isArray(entry)?entry[1]:'';if(typeof title!=='string'||!title.trim())return;entries.push({id:`${qid}-${index}`,title,manufacturer,console:consoleName,normalizedTitle:normalizeTitleLookup(title),search:normalizeTitleLookup(`${title} ${alias||''}`)})})}if(!entries.length)throw new Error('catalog-empty');return{count:Number(data.count)||entries.length,entries}}
-function loadTitleCatalog(){if(!titleCatalogPromise)titleCatalogPromise=fetch(`assets/data/game-catalog.json?v=${APP_VERSION}`,{headers:{Accept:'application/json'}}).then(response=>{if(!response.ok)throw new Error('catalog-network');return response.json()}).then(flattenTitleCatalog);return titleCatalogPromise}
-function titleMatchRank(item,query){if(item.normalizedTitle.startsWith(query))return 0;if(item.search.split(' ').some(word=>word.startsWith(query)))return 1;return item.search.includes(query)?2:-1}
-async function searchGameTitles(query){const catalog=await loadTitleCatalog(),currentManufacturer=els.manufacturer.value,currentConsole=els.console.value,ownedKeys=new Set(games.map(game=>`${normalizeTitleLookup(game.title)}|${game.manufacturer}|${game.console}`)),seen=new Set(),matches=[];const consider=(item,owned=false)=>{const key=`${normalizeTitleLookup(item.title)}|${item.manufacturer}|${item.console}`;if(seen.has(key))return;const matchRank=titleMatchRank(item,query);if(matchRank<0)return;seen.add(key);const platformRank=item.console===currentConsole?0:item.manufacturer===currentManufacturer?1:2;matches.push({...item,owned,score:matchRank*100+platformRank*10+(owned?0:1)})};games.forEach((game,index)=>consider({id:`local-${game.id||index}`,title:game.title,manufacturer:game.manufacturer,console:game.console,normalizedTitle:normalizeTitleLookup(game.title),search:normalizeTitleLookup(game.title)},true));catalog.entries.forEach(item=>consider(item,ownedKeys.has(`${item.normalizedTitle}|${item.manufacturer}|${item.console}`)));matches.sort((a,b)=>a.score-b.score||a.title.length-b.title.length||a.title.localeCompare(b.title,'fr')||a.console.localeCompare(b.console,'fr'));return{count:catalog.count,items:matches.slice(0,8)}}
-function renderTitleSuggestions(items,run){if(!items.length){closeTitleSuggestions('Aucun titre proposé. Tu peux conserver ta saisie libre.');return}const fragment=document.createDocumentFragment();items.forEach((item,index)=>{const option=document.createElement('li');option.id=`title-suggestion-${run}-${index}`;option.className='title-suggestion';option.role='option';option.dataset.index=String(index);option.setAttribute('aria-selected','false');const copy=document.createElement('span');copy.className='title-suggestion-copy';const title=document.createElement('strong');title.textContent=item.title;const meta=document.createElement('small');meta.textContent=`${item.manufacturer} · ${item.console}`;copy.append(title,meta);option.append(copy);if(item.owned){const owned=document.createElement('span');owned.className='title-suggestion-owned';owned.textContent='Déjà présent';option.append(owned)}fragment.append(option)});els.titleSuggestions.replaceChildren(fragment);els.titleSuggestions.hidden=false;els.title.setAttribute('aria-expanded','true');els.titleSuggestionStatus.textContent=`${items.length} proposition${items.length>1?'s':''}. Utilise les flèches pour parcourir la liste.`;titleAutocomplete.items=items;titleAutocomplete.activeIndex=-1}
+function getCatalogStore(){
+  catalogStorePromise ??= CATALOG.openStore().catch(error=>{
+    catalogStorePromise=undefined;
+    throw error;
+  });
+  return catalogStorePromise;
+}
+function loadBaseCatalog(){
+  baseCatalogPromise ??= fetch(`assets/data/game-catalog.json?v=${APP_VERSION}`).then(async response=>{
+    if(!response.ok)throw new Error('Catalogue local indisponible.');
+    const base=await response.json();
+    if(base?.schema!==1||!base.platforms?.length)throw new Error('Catalogue local invalide.');
+    return base;
+  }).catch(error=>{baseCatalogPromise=undefined;throw error});
+  return baseCatalogPromise;
+}
+async function readCatalogState(){
+  try{return await (await getCatalogStore()).read()}catch{return null}
+}
+function loadTitleCatalog(){
+  titleCatalogPromise ??= Promise.all([loadBaseCatalog(),readCatalogState()])
+    .then(([base,state])=>flattenTitleCatalog(CATALOG.applyUpdates(base,state)));
+  return titleCatalogPromise;
+}
+function showCatalogInfo(base,state){
+  const count=CATALOG.applyUpdates(base,state).count;
+  const revision=base.revision?.match(/\d{4}-\d{2}-\d{2}$/)?.[0];
+  const date=state?.lastCompleted?new Date(state.lastCompleted):revision?new Date(revision+'T12:00:00'):null;
+  $('#catalogInfo').textContent=`${count.toLocaleString('fr-FR')} références · ${base.platforms.length} plateformes · ${date?'Mis à jour le '+date.toLocaleDateString('fr-FR'):'Date inconnue'}`;
+  $('#catalogUpdate').textContent=state?.progress?.done.length?'Reprendre la mise à jour du catalogue':'Mettre à jour le catalogue de jeux';
+}
+async function updateGameCatalog(){
+  if(catalogRefreshController)return;
+  const controller=new AbortController();
+  catalogRefreshController=controller;
+  const button=$('#catalogUpdate'),stop=$('#catalogStop'),status=$('#catalogProgress');
+  button.disabled=true;
+  stop.hidden=false;
+  status.textContent='Préparation de l’actualisation…';
+  let base;
+  try{
+    base=await loadBaseCatalog();
+    const store=await getCatalogStore();
+    let observedSerial;
+    const added=await CATALOG.refresh({base,store,signal:controller.signal,onProgress(state,progress){
+      status.textContent=`${progress.done}/${base.platforms.length} plateformes · ${progress.added} nouvelles références${progress.name?' · '+progress.name:''}`;
+      if(observedSerial!==state.serial){
+        observedSerial=state.serial;
+        titleCatalogPromise=null;
+        if(els.dialog.open)requestTitleSuggestions(0);
+      }
+    }});
+    status.textContent=`Catalogue actualisé · ${added} nouvelle${added===1?'':'s'} référence${added===1?'':'s'}.`;
+  }catch(error){
+    status.textContent=`${error.message||'Actualisation indisponible.'} Les références déjà enregistrées sont disponibles.`;
+  }finally{
+    if(base){
+      const state=await readCatalogState();
+      showCatalogInfo(base,state);
+      if(state?.progress?.done.length){
+        const {done,added}=state.progress;
+        status.textContent+=` ${done.length}/${base.platforms.length} plateformes traitées, ${added} référence${added===1?'':'s'} ajoutée${added===1?'':'s'}.`;
+      }
+      titleCatalogPromise=null;
+      if(els.dialog.open)requestTitleSuggestions(0);
+    }
+    catalogRefreshController=null;
+    button.disabled=false;
+    stop.hidden=true;
+  }
+}
+async function searchGameTitles(query){
+  const mode=$('#titleScope').value, manufacturer=els.manufacturer.value, consoleName=els.console.value;
+  const catalog=await loadTitleCatalog();
+  return {count:catalog.count,items:CATALOG.searchTitles(catalog.entries,games,query,{mode,manufacturer,consoleName})};
+}
+function renderTitleSuggestions(items,run){if(!items.length){closeTitleSuggestions('Aucun titre dans cette portée. Tu peux élargir la recherche ou garder ton titre.');els.titleCatalogHelp.textContent='Aucun titre dans cette portée. Tu peux élargir la recherche ou garder ton titre.';return}const fragment=document.createDocumentFragment();items.forEach((item,index)=>{const option=document.createElement('li');option.id=`title-suggestion-${run}-${index}`;option.className='title-suggestion';option.role='option';option.dataset.index=String(index);option.setAttribute('aria-selected','false');const copy=document.createElement('span');copy.className='title-suggestion-copy';const title=document.createElement('strong');title.textContent=item.title;const meta=document.createElement('small');meta.textContent=`${item.manufacturer} · ${item.console}`;copy.append(title,meta);option.append(copy);if(item.owned){const owned=document.createElement('span');owned.className='title-suggestion-owned';owned.textContent='Déjà présent';option.append(owned)}fragment.append(option)});els.titleSuggestions.replaceChildren(fragment);els.titleSuggestions.hidden=false;els.title.setAttribute('aria-expanded','true');els.titleSuggestionStatus.textContent=`${items.length} proposition${items.length>1?'s':''}. Utilise les flèches pour parcourir la liste.`;titleAutocomplete.items=items;titleAutocomplete.activeIndex=-1}
 function setActiveTitleSuggestion(index){const options=[...els.titleSuggestions.querySelectorAll('[role="option"]')];if(!options.length)return;titleAutocomplete.activeIndex=(index+options.length)%options.length;options.forEach((option,optionIndex)=>option.setAttribute('aria-selected',String(optionIndex===titleAutocomplete.activeIndex)));const active=options[titleAutocomplete.activeIndex];els.title.setAttribute('aria-activedescendant',active.id);active.scrollIntoView({block:'nearest'})}
 function chooseTitleSuggestion(index){const item=titleAutocomplete.items[index];if(!item)return;els.title.value=item.title;els.manufacturer.value=item.manufacturer;setConsoleOptions(item.manufacturer,item.console);els.console.value=item.console;invalidateTitleSuggestions(`${item.title}, ${item.console}, sélectionné.`);els.title.focus()}
-function requestTitleSuggestions(delay=140){clearTimeout(titleAutocomplete.timer);titleAutocomplete.timer=null;const query=normalizeTitleLookup(els.title.value),formRun=titleAutocomplete.formRun,run=++titleAutocomplete.queryRun;if(query.length<2){closeTitleSuggestions('Tape au moins 2 lettres pour afficher les propositions.');return}els.titleSuggestionStatus.textContent='Recherche dans la banque locale…';titleAutocomplete.timer=setTimeout(async()=>{try{const result=await searchGameTitles(query);if(run!==titleAutocomplete.queryRun||formRun!==titleAutocomplete.formRun||!els.dialog.open)return;els.titleCatalogHelp.textContent=`${result.count.toLocaleString('fr-FR')} références titre/plateforme · ${Object.values(CONSOLE_CATALOG).flat().length} plateformes. La saisie libre reste possible.`;renderTitleSuggestions(result.items,run)}catch{if(run!==titleAutocomplete.queryRun||formRun!==titleAutocomplete.formRun||!els.dialog.open)return;titleCatalogPromise=null;closeTitleSuggestions('La banque de titres est indisponible. La saisie libre reste possible.');els.titleCatalogHelp.textContent='Banque locale indisponible pour le moment. Tu peux saisir le titre librement.'}},delay)}
+function requestTitleSuggestions(delay=140){clearTimeout(titleAutocomplete.timer);titleAutocomplete.timer=null;const query=normalizeTitleLookup(els.title.value),formRun=titleAutocomplete.formRun,run=++titleAutocomplete.queryRun;if(query.length<2){closeTitleSuggestions('Tape au moins 2 lettres pour afficher les propositions.');return}closeTitleSuggestions('Recherche dans la banque locale…');titleAutocomplete.timer=setTimeout(async()=>{try{const result=await searchGameTitles(query);if(run!==titleAutocomplete.queryRun||formRun!==titleAutocomplete.formRun||!els.dialog.open)return;els.titleCatalogHelp.textContent=`${result.count.toLocaleString('fr-FR')} références titre/plateforme · La saisie libre reste possible.`;renderTitleSuggestions(result.items,run)}catch{if(run!==titleAutocomplete.queryRun||formRun!==titleAutocomplete.formRun||!els.dialog.open)return;titleCatalogPromise=null;closeTitleSuggestions('La banque de titres est indisponible. La saisie libre reste possible.');els.titleCatalogHelp.textContent='Banque locale indisponible pour le moment. Tu peux saisir le titre librement.'}},delay)}
 function openForm(g=null,preset=null){if(els.dialog.open)return false;startTitleAutocompleteForm();const data=g||preset||{};$('#dialogTitle').textContent=g?'Modifier':preset?'Vérifier le préremplissage':'Ajouter';$('#gameId').value=g?.id||'';$('#entrySource').value=g?.source||(preset?.scanned?'scan':'manuel');els.title.value=data.title||'';const makers=uniq([...Object.keys(CONSOLE_CATALOG),...games.map(x=>x.manufacturer)]),manufacturer=data.manufacturer||makers[0]||'Sony';els.manufacturer.value=manufacturer;setConsoleOptions(manufacturer,data.console||'');$('#status').value=data.status||'Acquis';$('#quantity').value=data.quantity||1;$('#region').value=data.region||'';$('#format').value=data.format||'';$('#tags').value=(data.tags||[]).join(', ');$('#notes').value=data.notes||'';const note=$('#scanPrefillNote');note.textContent=preset?.barcode?`Code-barres ${preset.barcode} détecté. Vérifie et corrige les informations proposées avant d’enregistrer.`:'';note.classList.toggle('hidden',!preset?.scanned);$('#deleteBtn').classList.toggle('hidden',!g);els.dialog.showModal();return true}
 
 const PLATFORM_GUESSES=[
@@ -267,7 +344,18 @@ els.list.addEventListener('keydown',e=>{if(!selectionMode||!['Enter',' '].includ
 $('#refreshBtn').onclick=async e=>{const button=e.currentTarget;button.disabled=true;button.classList.add('refreshing');button.setAttribute('aria-label','Actualisation en cours');try{if('serviceWorker'in navigator){const registration=await navigator.serviceWorker.getRegistration();await registration?.update()}}catch{}finally{location.reload()}};
 $('#scanBtn').onclick=startScanner;$('#scanCloseBtn').onclick=cancelScanner;els.scanDialog.addEventListener('cancel',event=>{event.preventDefault();cancelScanner()});els.scanDialog.addEventListener('close',()=>{stopScanner();if(!['handoff','idle'].includes(scanPhase)){scanRun+=1;abortScanLookup();setScanPhase('idle')}});$('#barcodeLookupBtn').onclick=()=>lookupBarcode(els.barcodeInput.value);els.barcodeInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();lookupBarcode(e.currentTarget.value)}});els.scanRetryBtn.onclick=startScanner;els.scanBlankBtn.onclick=()=>{const barcode=els.barcodeInput.value.replace(/\D/g,'')||pendingBarcode;openScannedForm(scannedPreset(null,barcode),scanRun)};[$('#gameCloseBtn'),$('#gameCancelBtn')].forEach(button=>button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();closeGameForm()}));els.dialog.addEventListener('cancel',event=>{event.preventDefault();closeGameForm()});const suspendScanner=()=>{if(els.scanDialog.open)cancelScanner()};document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendScanner()});window.addEventListener('pagehide',suspendScanner);
 els.dialog.addEventListener('close',stopTitleAutocompleteForm);els.title.addEventListener('input',()=>requestTitleSuggestions());els.title.addEventListener('keydown',event=>{if(event.key==='ArrowDown'||event.key==='ArrowUp'){if(titleAutocomplete.items.length){event.preventDefault();setActiveTitleSuggestion(titleAutocomplete.activeIndex+(event.key==='ArrowDown'?1:-1))}else requestTitleSuggestions(0);return}if(event.key==='Enter'&&!els.titleSuggestions.hidden&&titleAutocomplete.activeIndex>=0){event.preventDefault();chooseTitleSuggestion(titleAutocomplete.activeIndex);return}if(event.key==='Escape'&&!els.titleSuggestions.hidden){event.preventDefault();event.stopPropagation();invalidateTitleSuggestions('Propositions fermées.');return}if(event.key==='Tab'&&!els.titleSuggestions.hidden)invalidateTitleSuggestions('')});els.titleSuggestions.addEventListener('click',event=>{const option=event.target.closest('[data-index]');if(option)chooseTitleSuggestion(Number(option.dataset.index))});els.titleSuggestions.addEventListener('pointermove',event=>{if(event.pointerType!=='mouse')return;const option=event.target.closest('[data-index]');if(option)setActiveTitleSuggestion(Number(option.dataset.index))});document.addEventListener('click',event=>{if(!els.titleSuggestions.hidden&&!event.target.closest('.title-field'))invalidateTitleSuggestions('')});
-$('#addBtn').onclick=()=>openForm();$('#clearFilters').onclick=()=>{els.search.value='';els.sf.value='';populateFilters('','');render()};els.selectModeBtn.onclick=()=>setSelectionMode(!selectionMode);els.selectAllVisible.onclick=toggleVisibleSelection;els.bulkEditBtn.onclick=openBulkForm;$('#cancelSelection').onclick=()=>setSelectionMode(false);$('#bulkCloseBtn').onclick=$('#bulkCancelBtn').onclick=()=>els.bulkDialog.close();els.manufacturer.onchange=e=>{setConsoleOptions(e.target.value);if(!els.titleSuggestions.hidden)requestTitleSuggestions(0)};els.console.onchange=()=>{if(!els.titleSuggestions.hidden)requestTitleSuggestions(0)};
+$('#addBtn').onclick=()=>openForm();$('#clearFilters').onclick=()=>{els.search.value='';els.sf.value='';populateFilters('','');render()};els.selectModeBtn.onclick=()=>setSelectionMode(!selectionMode);els.selectAllVisible.onclick=toggleVisibleSelection;els.bulkEditBtn.onclick=openBulkForm;$('#cancelSelection').onclick=()=>setSelectionMode(false);$('#bulkCloseBtn').onclick=$('#bulkCancelBtn').onclick=()=>els.bulkDialog.close();els.manufacturer.onchange=e=>{setConsoleOptions(e.target.value);requestTitleSuggestions(0)};els.console.onchange=()=>{requestTitleSuggestions(0)};
+$('#titleScope').value=CATALOG.readScope();
+$('#titleScope').onchange=event=>{CATALOG.saveScope(event.target.value);requestTitleSuggestions(0)};
+$('#catalogUpdate').onclick=updateGameCatalog;
+$('#catalogStop').onclick=()=>catalogRefreshController?.abort();
+$('#catalogPanel').addEventListener('toggle',async event=>{
+  if(!event.target.open||catalogRefreshController)return;
+  try{
+    const base=await loadBaseCatalog(),state=await readCatalogState();
+    if(!catalogRefreshController)showCatalogInfo(base,state);
+  }catch{$('#catalogInfo').textContent='Catalogue local indisponible.'}
+});
 statsEls.open.onclick=()=>{if(statsEls.dialog.open||document.querySelector('dialog[open]'))return;renderStatsDashboard();statsEls.dialog.showModal();requestAnimationFrame(()=>statsEls.views.find(button=>button.dataset.statsView===statsPreferences.view)?.focus({preventScroll:true}))};statsEls.close.onclick=statsEls.done.onclick=closeStatsDialog;statsEls.dialog.addEventListener('cancel',event=>{event.preventDefault();closeStatsDialog()});statsEls.views.forEach(button=>button.addEventListener('click',()=>updateStatsPreferences({view:button.dataset.statsView})));statsEls.cards.forEach(input=>input.addEventListener('change',event=>{const cards=statsEls.cards.filter(option=>option.checked).map(option=>option.value);if(!cards.length){event.currentTarget.checked=true;return}updateStatsPreferences({cards})}));statsEls.groupBy.onchange=event=>updateStatsPreferences({groupBy:event.target.value});statsEls.scope.onchange=event=>updateStatsPreferences({scope:event.target.value});statsEls.measure.onchange=event=>updateStatsPreferences({measure:event.target.value});
 $('#tutorialBtn').onclick=event=>openTutorial(event.currentTarget);$('#tutorialCloseBtn').onclick=()=>closeTutorial('close');$('#tutorialSkipBtn').onclick=()=>closeTutorial('skip');tutorialEls.previous.onclick=()=>renderTutorialStep(tutorialStep-1,true);tutorialEls.next.onclick=()=>{if(tutorialStep===tutorialEls.steps.length-1)closeTutorial('complete');else renderTutorialStep(tutorialStep+1,true)};tutorialEls.dialog.addEventListener('cancel',event=>{event.preventDefault();closeTutorial('cancel')});tutorialEls.dialog.addEventListener('close',finishTutorialClose);
 ['Region','Format','Status','Tags'].forEach(name=>{$(`#applyBulk${name}`).addEventListener('change',e=>{const enabled=e.target.checked;$(`#bulk${name}`).disabled=!enabled;if(name==='Tags')$('#bulkTagsMode').disabled=!enabled;$('#bulkError').classList.add('hidden')})});
